@@ -1,0 +1,75 @@
+#!/bin/bash
+# Builds Rondelle.app into ./build (universal binary when possible, ad-hoc signed).
+# Usage: ./scripts/build-app.sh            -> build/Rondelle.app
+#        VERSION=0.2.0 ./scripts/build-app.sh
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+APP_NAME="Rondelle"
+BUNDLE_ID="${BUNDLE_ID:-app.rondelle.Rondelle}"
+VERSION="${VERSION:-0.1.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+OUT_DIR="build"
+APP="$OUT_DIR/$APP_NAME.app"
+
+echo "==> Building $APP_NAME $VERSION"
+if swift build -c release --arch arm64 --arch x86_64 >/dev/null 2>&1; then
+    BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+    echo "    universal binary (arm64 + x86_64)"
+else
+    echo "    universal build failed, falling back to native architecture"
+    swift build -c release
+    BIN_DIR="$(swift build -c release --show-bin-path)"
+fi
+
+echo "==> Assembling $APP"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
+
+if [ ! -f "$OUT_DIR/AppIcon.icns" ]; then
+    echo "==> Generating app icon"
+    swift scripts/make-icon.swift "$OUT_DIR/AppIcon.icns"
+fi
+cp "$OUT_DIR/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>$APP_NAME</string>
+    <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+    <key>CFBundleExecutable</key><string>$APP_NAME</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSUIElement</key><true/>
+    <key>LSMultipleInstancesProhibited</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSHumanReadableCopyright</key><string>Open source under the MIT License.</string>
+</dict>
+</plist>
+PLIST
+
+# The app's own text is translated in code. These folders tell macOS which languages it speaks, so that system
+# windows (Open panel, About) and app names come up in the same language.
+for language in en zh-Hans; do
+    mkdir -p "$APP/Contents/Resources/$language.lproj"
+    printf 'CFBundleDisplayName = "%s";\n' "$APP_NAME" > "$APP/Contents/Resources/$language.lproj/InfoPlist.strings"
+done
+
+echo "==> Signing (ad-hoc)"
+codesign --force --deep --sign - "$APP" >/dev/null
+
+# An ad-hoc signature changes with every build, so macOS stops honouring the Accessibility permission given to the
+# previous one while still showing it as switched on. Clear that leftover (for Rondelle only); macOS will ask again.
+tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
+
+echo "==> Done: $APP"
