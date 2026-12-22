@@ -20,12 +20,14 @@ Requires macOS 13 Ventura or later. Works on Apple silicon and Intel Macs.
 
 ## Install
 
-Download the latest `Rondelle.app` from Releases, move it to Applications and open it.
+1. Download `Rondelle.zip` from the [latest release](https://github.com/stargif/rondelle/releases/latest), unzip it and move Rondelle to Applications.
+2. Open it. Rondelle isn't notarized by Apple yet, so macOS will block it the first time: click Done, then go to System Settings → Privacy & Security, scroll down and click **Open Anyway**. You only do this once.
+3. Shake the mouse.
 
 Or build it yourself (needs Xcode 15 or later):
 
 ```bash
-git clone <this repo>
+git clone https://github.com/stargif/rondelle.git
 cd rondelle
 ./scripts/build-app.sh
 open build/Rondelle.app
@@ -98,5 +100,7 @@ MIT
 - **右键菜单**：右键（或按住 Control 点击）图标，可以隐藏、退出应用，在访达中显示，或固定到圆环。
 - **键盘操作**：按 1～9 打开对应应用，按 Esc 关闭。
 - **轻量、不联网**：原生 Swift 菜单栏应用，不用注册账号，不联网。只有一个可选权限：“辅助功能”，仅用来显示窗口标题和跳到指定窗口，不给也不影响其他功能。
+
+**安装**：在[最新版本](https://github.com/stargif/rondelle/releases/latest)里下载 `Rondelle.zip`，解压后拖进“应用程序”，打开。应用还没有经过苹果公证，第一次会被系统拦住：先点“完成”，再到“系统设置 → 隐私与安全性”，往下找到并点“仍要打开”。只需要这一次。
 
 支持 macOS 13 及以上，Apple 芯片和 Intel 芯片的 Mac 都能用。设置在菜单栏 ◎ 图标 → 设置… 里。
