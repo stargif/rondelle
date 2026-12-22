@@ -4,7 +4,9 @@
 
 Shake the mouse and your apps gather in a ring around the cursor. Rest on one to see every window it has open, on every desktop, then click to go straight there. Free and open source.
 
-![Rondelle showing an app's three windows, spread over two desktops](docs/screenshot.png)
+![Shaking the mouse opens the ring; hovering the browser lists its three windows; clicking one jumps to it on another desktop](docs/demo.gif)
+
+[**Download**](https://github.com/stargif/rondelle/releases/latest) · [中文说明](#中文说明)
 
 - **Every window, on every desktop**: hover an app to see its windows and where they are. Click one to go straight to it, even on another desktop.
 - **Drop files on an app**: drag a file, shake the mouse, and drop it on any app in the ring to open it there.
@@ -17,6 +19,8 @@ Shake the mouse and your apps gather in a ring around the cursor. Rest on one to
 - **Light and private**: a native Swift app that sits in the menu bar. No account, no network. One optional permission: Accessibility, only to show window titles and jump to a window. Everything else works without it.
 
 Requires macOS 13 Ventura or later. Works on Apple silicon and Intel Macs.
+
+<img src="docs/screenshot.png" alt="An app's windows listed beside its icon, each with its desktop" width="700">
 
 ## Install
 
