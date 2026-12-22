@@ -1,15 +1,16 @@
 #!/bin/bash
 # Builds Rondelle.app into ./build (universal binary when possible, ad-hoc signed).
 # Usage: ./scripts/build-app.sh            -> build/Rondelle.app
-#        VERSION=0.2.0 ./scripts/build-app.sh
+#        VERSION=0.3.0 BUILD_NUMBER=3 ./scripts/build-app.sh
+#        KEEP_PERMISSIONS=1 ./scripts/build-app.sh   -> leaves the permissions of the installed copy alone
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 APP_NAME="Rondelle"
 BUNDLE_ID="${BUNDLE_ID:-app.rondelle.Rondelle}"
-VERSION="${VERSION:-0.1.0}"
-BUILD_NUMBER="${BUILD_NUMBER:-1}"
+VERSION="${VERSION:-0.2.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-2}"
 OUT_DIR="build"
 APP="$OUT_DIR/$APP_NAME.app"
 
@@ -73,7 +74,9 @@ codesign --force --deep --sign - "$APP" >/dev/null
 
 # An ad-hoc signature changes with every build, so macOS stops honouring the permissions given to the previous one
 # while still showing them as switched on. Clear those leftovers (for Rondelle only); macOS will ask again.
-tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
-tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
+if [ -z "${KEEP_PERMISSIONS:-}" ]; then
+    tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
+    tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
+fi
 
 echo "==> Done: $APP"
