@@ -5,10 +5,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = Settings.shared
     private let ring = RingController()
     private let shake = ShakeDetector()
+    private let mouseButton = MouseButtonTrigger()
+    private lazy var features = Features(ring: ring)
     private var statusItem: NSStatusItem?
     private lazy var settingsWindow = SettingsWindowController(
-        onTriggersChanged: { [weak self] in self?.applyTriggers(reportConflict: true) },
-        onToggleLaunchAtLogin: { [weak self] in self?.toggleLaunchAtLogin() }
+        actions: SettingsActions(
+            applyTriggers: { [weak self] in self?.applyTriggers(reportConflict: true) },
+            toggleLaunchAtLogin: { [weak self] in self?.toggleLaunchAtLogin() },
+            settingsReplaced: { [weak self] in self?.features.settingsWereReplaced() },
+            sync: features.sync
+        )
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,13 +28,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
 
-        ring.shortcutIsHeld = { Settings.shared.hotKey?.modifiersAreHeld ?? false }
+        ring.shortcutIsHeld = { [weak self] in
+            self?.mouseButton.isDown == true || self?.features.isTriggerHeld == true || self?.heldModifiers == true || Settings.shared.hotKey?.modifiersAreHeld ?? false
+        }
         ring.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         shake.onShake = { [weak self] in
             guard let self, !self.ring.isVisible else { return }
-            self.ring.show()
+            self.ring.show(afterShake: true)
+        }
+        shake.isAllowed = { [weak self] in !SwitcherController.shared.isVisible && self?.mouseMayOpen ?? false }
+        // While an Open panel or alert of ours is up the ring can't open, so leave the click to the app.
+        mouseButton.isAllowed = { [weak self] in NSApp.modalWindow == nil && !SwitcherController.shared.isVisible && self?.mouseMayOpen ?? false }
+        mouseButton.onPress = { [weak self] time in self?.ring.shortcutPressed(at: time) }
+        mouseButton.onRelease = { [weak self] time in self?.ring.shortcutReleased(at: time) }
+        features.mouseMayOpen = { [weak self] in self?.mouseMayOpen ?? false }
+        features.onSettingsReplaced = { [weak self] in
+            self?.applyTriggers(reportConflict: false)
+            self?.settingsWindow.fill()
         }
         applyTriggers(reportConflict: true)
+        features.sync.start()
+        // Sent when the Accessibility permission of some app changes, a moment before it takes effect. The mouse
+        // button can only be watched with it.
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            for delay in [0.5, 2] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.permissionsChanged() }
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.permissionsChanged() }
 
         if CommandLine.arguments.contains("--settings") {
             // `open Rondelle.app --args --settings` opens straight into Settings.
@@ -44,17 +75,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applyTriggers(reportConflict: Bool) {
         // Note: macOS does not report shortcuts owned by other apps, so this only catches outright failures.
         let ok = HotKeyCenter.shared.register(
-            settings.hotKey,
+            settings.hotKey, as: "main",
             onPress: { [weak self] time in self?.ring.shortcutPressed(at: time) },
             onRelease: { [weak self] time in self?.ring.shortcutReleased(at: time) }
         )
-        if !ok, reportConflict, let preset = settings.hotKey {
+        if !ok, reportConflict, let combo = settings.hotKey {
             showAlert(
-                Loc.t("Couldn't set \(preset.display) as the shortcut", "无法使用 \(preset.display) 作为快捷键"),
+                Loc.t("Couldn't set \(combo.display) as the shortcut", "无法使用 \(combo.display) 作为快捷键"),
                 Loc.t("Pick a different shortcut in Rondelle Settings.", "请在 Rondelle 设置里换一个快捷键。")
             )
         }
+        shake.sensitivity = settings.shakeSensitivity
         if settings.shakeEnabled { shake.start() } else { shake.stop() }
+        permissionsChanged()
+    }
+
+    /// Opened again while already running, from Finder, Spotlight or a terminal. There is no Dock icon and maybe no
+    /// room for the menu bar one, so this is a way to the settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        settingsWindow.show()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // The last changes, if a folder keeps several Macs alike.
+        features.sync.check(mayAsk: false)
+    }
+
+    private func permissionsChanged() {
+        applyMouseButton()
+        features.apply()
+    }
+
+    /// For rings opened with a shortcut of their own.
+    private var heldModifiers: Bool { RingStore.shared.rings.contains { $0.hotKey?.modifiersAreHeld == true } }
+
+    private func applyMouseButton() {
+        let button = settings.mouseButton
+        if button == .off { mouseButton.stop() } else { mouseButton.start(button: button.rawValue) }
+    }
+
+    /// Not in the apps the user has excluded.
+    private var mouseMayOpen: Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return true }
+        return !settings.mouseExcludedApps.contains(app)
     }
 
     private var howToOpen: String {
@@ -101,6 +165,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
+        if settings.shakeEnabled || settings.mouseButton != .off,
+           let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier {
+            let name = app.localizedName ?? id
+            let isExcluded = settings.mouseExcludedApps.contains(id)
+            menu.addItem(ClosureMenuItem(Loc.t("Don't Open with the Mouse in \(name)", "在“\(name)”里停用鼠标呼出"), checked: isExcluded) { [weak self] in
+                self?.settings.setMouseExcluded(!isExcluded, app: id)
+            })
+        }
+        menu.addItem(ClosureMenuItem(Loc.t("Shelf", "暂存架")) { ShelfController.shared.toggle() })
+        menu.addItem(ClosureMenuItem(Loc.t("Switch Windows", "切换窗口")) { SwitcherController.shared.show(stayOpen: true) })
         menu.addItem(ClosureMenuItem(Loc.t("Settings…", "设置…"), key: ",") { [weak self] in
             self?.settingsWindow.show()
         })

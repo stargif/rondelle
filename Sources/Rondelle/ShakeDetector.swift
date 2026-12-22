@@ -3,12 +3,33 @@ import AppKit
 /// Detects a quick left-right shake of the mouse anywhere on screen, including while dragging a file.
 /// Only watches the mouse (no keyboard), so it needs no special permission.
 final class ShakeDetector {
-    var onShake: (() -> Void)?
+    enum Sensitivity: String, CaseIterable {
+        case low, medium, high
 
-    /// Minimum horizontal travel (points) of one stroke for it to count.
-    private let minStroke: CGFloat = 60
-    /// Direction changes needed inside `window` seconds.
-    private let reversalsNeeded = 4
+        /// Minimum horizontal travel (points) of one stroke for it to count.
+        var minStroke: CGFloat {
+            switch self {
+            case .low: return 110
+            case .medium: return 60
+            case .high: return 40
+            }
+        }
+
+        /// Direction changes needed inside `window` seconds.
+        var reversalsNeeded: Int {
+            switch self {
+            case .low: return 5
+            case .medium: return 4
+            case .high: return 3
+            }
+        }
+    }
+
+    var onShake: (() -> Void)?
+    var sensitivity = Sensitivity.medium
+    /// Asked when a shake is recognised; when false it is ignored.
+    var isAllowed: () -> Bool = { true }
+
     private let window: TimeInterval = 0.7
     private let cooldown: TimeInterval = 1.0
 
@@ -46,11 +67,11 @@ final class ShakeDetector {
             lastFileDragCheck = 0
             reset()
         case .leftMouseDragged:
-            // Only shakes while dragging files count; moving a window or selecting text does not.
+            // Only shakes while dragging files, links or text count; moving a window or selecting text does not.
             guard isDraggingFiles() else { return }
-            handle(NSEvent.mouseLocation)
+            handle(NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime)
         default:
-            handle(NSEvent.mouseLocation)
+            handle(NSEvent.mouseLocation, at: ProcessInfo.processInfo.systemUptime)
         }
     }
 
@@ -66,6 +87,9 @@ final class ShakeDetector {
         reset()
     }
 
+    /// What the ring can take. Moving a window or selecting text puts nothing on the drag pasteboard.
+    private static let draggable: Set<NSPasteboard.PasteboardType> = [.fileURL, .URL, .string]
+
     private func isDraggingFiles() -> Bool {
         if fileDragConfirmed { return true }
         // The drag pasteboard is filled a moment after the drag starts, so re-check at most every 0.1 s.
@@ -73,7 +97,7 @@ final class ShakeDetector {
         guard now - lastFileDragCheck >= 0.1 else { return false }
         lastFileDragCheck = now
         let pasteboard = NSPasteboard(name: .drag)
-        fileDragConfirmed = pasteboard.changeCount != dragCountAtMouseDown && (pasteboard.types?.contains(.fileURL) ?? false)
+        fileDragConfirmed = pasteboard.changeCount != dragCountAtMouseDown && !Self.draggable.isDisjoint(with: pasteboard.types ?? [])
         return fileDragConfirmed
     }
 
@@ -84,8 +108,7 @@ final class ShakeDetector {
         reversals.removeAll()
     }
 
-    private func handle(_ point: NSPoint) {
-        let now = ProcessInfo.processInfo.systemUptime
+    func handle(_ point: NSPoint, at now: TimeInterval) {
         defer { lastPoint = point }
         guard let last = lastPoint else { return }
 
@@ -96,16 +119,16 @@ final class ShakeDetector {
         if direction == lastDirection || lastDirection == 0 {
             strokeTravel += abs(dx)
         } else {
-            if strokeTravel >= minStroke { reversals.append(now) }
+            if strokeTravel >= sensitivity.minStroke { reversals.append(now) }
             strokeTravel = abs(dx)
         }
         lastDirection = direction
 
         reversals.removeAll { now - $0 > window }
-        if reversals.count >= reversalsNeeded, now >= cooldownUntil {
+        if reversals.count >= sensitivity.reversalsNeeded, now >= cooldownUntil {
             reversals.removeAll()
             cooldownUntil = now + cooldown
-            onShake?()
+            if isAllowed() { onShake?() }
         }
     }
 }

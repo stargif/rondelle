@@ -3,7 +3,7 @@ import Foundation
 /// Decides what letting go of the shortcut means.
 ///
 /// Tapping the shortcut leaves the ring open, to be clicked. Holding it, moving toward an app and letting go
-/// opens that app in one motion. Moving back to the middle before letting go cancels.
+/// opens that app in one motion; pausing there first lists its windows, to let go on one of them. Moving back to the middle before letting go cancels.
 struct FlickTracker {
     /// Shorter presses are taps, even if the mouse happened to be moving.
     static let minimumHold: TimeInterval = 0.25

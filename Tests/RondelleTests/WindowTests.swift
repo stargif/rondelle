@@ -331,7 +331,7 @@ final class LiveWindowTests: XCTestCase {
             let lookup = AppWindows.load(pids: [app.processIdentifier]) { update in
                 switch update {
                 case .count(let n): count = n; countTime = ProcessInfo.processInfo.systemUptime - start
-                case .entries(let e, _): rows = e; done.fulfill()
+                case .entries(let e, _), .noAnswer(let e): rows = e; done.fulfill()
                 }
             }
             wait(for: [done], timeout: 5)

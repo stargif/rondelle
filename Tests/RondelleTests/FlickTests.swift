@@ -104,7 +104,7 @@ final class ShortcutFlowTests: XCTestCase {
 
     override func setUpWithError() throws {
         _ = NSApplication.shared
-        let screen = try XCTUnwrap(NSScreen.main, "needs a display")
+        let screen = try XCTUnwrap(NSScreen.screens.first, "needs a display")
         pointer = NSPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)
         ring = RingController()
         ring.pointerLocation = { [unowned self] in self.pointer }
@@ -204,7 +204,7 @@ final class ShortcutFlowTests: XCTestCase {
     /// In a corner the ring is pushed inward; the pointer must follow it to the middle so that
     /// every direction, including toward the corner, still works.
     func testInACornerEveryDirectionWorks() throws {
-        let screen = try XCTUnwrap(NSScreen.main)
+        let screen = try XCTUnwrap(NSScreen.screens.first)
         let corner = NSPoint(x: screen.frame.minX + 2, y: screen.frame.minY + 2)
         for target in 0..<16 {
             opened = []

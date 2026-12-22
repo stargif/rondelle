@@ -53,6 +53,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSUIElement</key><true/>
     <key>LSMultipleInstancesProhibited</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>Rondelle controls other apps only for what you add to the ring or turn on in Settings: music, browser tabs, the Trash, dark mode and your own scripts.</string>
     <key>NSHumanReadableCopyright</key><string>Open source under the MIT License.</string>
 </dict>
 </plist>
@@ -64,12 +65,15 @@ for language in en zh-Hans; do
     mkdir -p "$APP/Contents/Resources/$language.lproj"
     printf 'CFBundleDisplayName = "%s";\n' "$APP_NAME" > "$APP/Contents/Resources/$language.lproj/InfoPlist.strings"
 done
+printf 'NSAppleEventsUsageDescription = "%s";\n' "Rondelle 只会为你添加到圆环或在设置里打开的功能控制其他应用：音乐、浏览器标签页、废纸篓、深色模式和你自己的脚本。" \
+    >> "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
 
 echo "==> Signing (ad-hoc)"
 codesign --force --deep --sign - "$APP" >/dev/null
 
-# An ad-hoc signature changes with every build, so macOS stops honouring the Accessibility permission given to the
-# previous one while still showing it as switched on. Clear that leftover (for Rondelle only); macOS will ask again.
+# An ad-hoc signature changes with every build, so macOS stops honouring the permissions given to the previous one
+# while still showing them as switched on. Clear those leftovers (for Rondelle only); macOS will ask again.
 tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
+tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
 
 echo "==> Done: $APP"
