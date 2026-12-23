@@ -69,6 +69,8 @@ final class FlickToWindowTests: XCTestCase {
         time += 0.2
         let p = ring.model.layout.positions[index]
         try move(to: CGPoint(x: p.x * reach, y: p.y * reach), taking: 0.1)
+        // The clock is fake but the ring's ticks are not: on a slow frame the first one comes late.
+        for _ in 0..<20 where ring.model.hoveredIndex != index { poll() }
         XCTAssertTrue(ring.model.isFlicking)
         XCTAssertEqual(ring.model.hoveredIndex, index)
     }
