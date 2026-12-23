@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds Rondelle.app into ./build (universal binary when possible, ad-hoc signed).
 # Usage: ./scripts/build-app.sh            -> build/Rondelle.app
-#        VERSION=0.3.0 BUILD_NUMBER=3 ./scripts/build-app.sh
+#        VERSION=0.3.0 BUILD_NUMBER=4 ./scripts/build-app.sh
 #        KEEP_PERMISSIONS=1 ./scripts/build-app.sh   -> leaves the permissions of the installed copy alone
 set -euo pipefail
 
@@ -9,8 +9,8 @@ cd "$(dirname "$0")/.."
 
 APP_NAME="Rondelle"
 BUNDLE_ID="${BUNDLE_ID:-app.rondelle.Rondelle}"
-VERSION="${VERSION:-0.2.0}"
-BUILD_NUMBER="${BUILD_NUMBER:-2}"
+VERSION="${VERSION:-0.2.1}"
+BUILD_NUMBER="${BUILD_NUMBER:-3}"
 OUT_DIR="build"
 APP="$OUT_DIR/$APP_NAME.app"
 
