@@ -203,6 +203,11 @@ enum AppWindows {
         let places = matchPlaces(menuTitles: titles, visible: found, known: known)
         let ids = matchWindows(menuTitles: titles, windows: found)
         let paired = pairSameTitles(menuTitles: titles, windows: found, matched: ids)
+        // An app may have no element for a window on another desktop until that desktop has been shown. The window
+        // server knows its title all the same, which is enough for its picture and place, though not to close it.
+        let others = known.map(\.id).filter { id in !found.contains { $0.id == id } }
+        let named = others.isEmpty || menuItems.isEmpty ? [] : serverTitles(of: others)
+        let withoutElement = matchOthers(menuTitles: titles, windows: found, others: named)
         func entry(_ id: Int, title: String, place: WindowEntry.Place, menuItem: AXUIElement?, window number: CGWindowID?, skipsMenu: Bool) -> WindowEntry {
             let ref = number.flatMap { number in windows.first { $0.ref.id == number }?.ref }
             return WindowEntry(id: id, title: title, place: place, menuItem: menuItem, window: ref, windowID: number,
@@ -220,7 +225,30 @@ enum AppWindows {
             if let number = paired[i] {
                 return entry(i, title: titles[i], place: place(of: number), menuItem: menuItems[i].item, window: number, skipsMenu: true)
             }
+            if let number = withoutElement[i] {
+                return entry(i, title: titles[i], place: place(of: number), menuItem: menuItems[i].item, window: number, skipsMenu: false)
+            }
             return entry(i, title: titles[i], place: places[i], menuItem: menuItems[i].item, window: ids[i], skipsMenu: false)
+        }
+    }
+
+    /// For the entries that none of `windows` belongs to: which of `others`, known only by title, each stands for.
+    static func matchOthers(menuTitles: [String], windows: [(title: String, id: CGWindowID)], others: [(title: String, id: CGWindowID)]) -> [Int: CGWindowID] {
+        guard !others.isEmpty else { return [:] }
+        // Among all of them, so that a title that would fit two windows still says nothing.
+        let matched = matchWindows(menuTitles: menuTitles, windows: windows + others)
+        return matched.enumerated().reduce(into: [:]) { result, match in
+            if let id = match.element, others.contains(where: { $0.id == id }) { result[match.offset] = id }
+        }
+    }
+
+    /// Titles as the window server has them, on every desktop. It tells them only with the Screen Recording permission.
+    private static func serverTitles(of ids: [CGWindowID]) -> [(title: String, id: CGWindowID)] {
+        let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return info.compactMap { window in
+            guard let id = window[kCGWindowNumber as String] as? CGWindowID, ids.contains(id),
+                  let title = window[kCGWindowName as String] as? String, !title.isEmpty else { return nil }
+            return (title, id)
         }
     }
 
@@ -457,11 +485,29 @@ enum AppWindows {
     private static func sameTitle(window: String, menu: String) -> Bool {
         let core = menu.trimmingCharacters(in: .alphanumerics.inverted)
         let window = window.drop { !$0.isLetter && !$0.isNumber }
-        guard !core.isEmpty, window.hasPrefix(core) else { return false }
-        // Punctuation at the end of the title itself was trimmed from the menu's version above.
-        let rest = window.dropFirst(core.count).drop { !$0.isLetter && !$0.isNumber && !$0.isWhitespace }
-        return rest.isEmpty || [" - ", " – ", " — "].contains { rest.hasPrefix($0) }
+        guard !core.isEmpty else { return false }
+        func isDressing(_ rest: Substring) -> Bool {
+            // Punctuation at the end of the title itself was trimmed from the menu's version above.
+            let rest = rest.drop { !$0.isLetter && !$0.isNumber && !$0.isWhitespace }
+            return rest.isEmpty || [" - ", " – ", " — "].contains { rest.hasPrefix($0) }
+        }
+        if window.hasPrefix(core), isDressing(window.dropFirst(core.count)) { return true }
+        // Chrome also leaves out the middle of a long title: “The start of a long…end of it”.
+        return core.indices.contains { i in
+            guard core[i] == "…" else { return false }
+            let start = core[..<i], end = core[core.index(after: i)...]
+            guard start.count >= minElidedPart, end.count >= minElidedPart, window.hasPrefix(start) else { return false }
+            var rest = window.dropFirst(start.count)
+            while let found = rest.range(of: end) {
+                if isDressing(rest[found.upperBound...]) { return true }
+                rest = rest[rest.index(after: found.lowerBound)...]
+            }
+            return false
+        }
     }
+
+    /// How much must be left on either side of what was left out to tell a title by it.
+    private static let minElidedPart = 10
 
     /// Works out which desktop each menu entry's window is on, or `.unknown` when that would be a guess.
     ///

@@ -20,6 +20,35 @@ final class MatchWindowsTests: XCTestCase {
         XCTAssertEqual(match(["Mail"], [("Mail - Google Chrome", 1), ("Mail - Google Chrome", 2)]), [nil])
     }
 
+    func testLongTitlesWithTheMiddleLeftOut() {
+        let long = "How to move a window to another desktop - Questions and answers about the Mac"
+        let menu = "How to move a window to an…nd answers about the Mac"
+        XCTAssertEqual(match([menu, "News"], [("News - Google Chrome", 2), (long + " - Google Chrome - Work", 1)]), [1, 2])
+        XCTAssertEqual(match([menu], [(long, 1)]), [1])
+        // The end comes up earlier as well.
+        XCTAssertEqual(match([menu], [("How to move a window to another list and answers about the Mac and answers about the Mac - Google Chrome", 1)]), [1])
+        // Something else follows, so it is another title.
+        XCTAssertEqual(match([menu], [(long + "book - Google Chrome", 1)]), [nil])
+        // Differ only in what was left out.
+        let other = long.replacingOccurrences(of: "Questions", with: "Tips")
+        XCTAssertEqual(match([menu], [(long + " - Google Chrome", 1), (other + " - Google Chrome", 2)]), [nil])
+        XCTAssertEqual(match([menu, menu], [(long + " - Google Chrome", 1)]), [nil, nil])
+        // Too little to go by.
+        XCTAssertEqual(match(["A…c"], [("Abc", 1)]), [nil])
+    }
+
+    func testWindowsKnownOnlyByTitle() {
+        func others(_ titles: [String], _ windows: [(String, CGWindowID)], _ others: [(String, CGWindowID)]) -> [Int: CGWindowID] {
+            AppWindows.matchOthers(menuTitles: titles, windows: windows.map { (title: $0.0, id: $0.1) }, others: others.map { (title: $0.0, id: $0.1) })
+        }
+        // On other desktops, where the app has no element for them; the first is here and already known.
+        XCTAssertEqual(others(["Trip", "Numbers", "Reading"], [("Trip", 1)], [("Reading", 3), ("Numbers", 2)]), [1: 2, 2: 3])
+        XCTAssertEqual(others(["Trip", "Numbers"], [("Trip", 1)], []), [:])
+        // The same title twice: a wrong picture is worse than none.
+        XCTAssertEqual(others(["Trip", "Trip"], [("Trip", 1)], [("Trip", 2)]), [:])
+        XCTAssertEqual(others(["Trip"], [], [("Trip", 1), ("Trip", 2)]), [:])
+    }
+
     func testAnotherEntrysWindowIsNotTaken() {
         // "Doc" is on another desktop and wasn't found; the window that is there belongs to the other entry.
         XCTAssertEqual(match(["Doc", "Doc - Draft"], [("Doc - Draft", 1)]), [nil, 1])
